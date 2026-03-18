@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Comvia - מוצרים</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="config.js"></script>
+    <script src="app.js" defer></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <nav id="navbar" class="bg-white border-b shadow-sm"></nav>
+    <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 px-6 py-3 rounded-lg text-white z-50 opacity-0 transition-opacity"></div>
+
+    <!-- Modal -->
+    <div id="modal" class="fixed inset-0 bg-black/50 z-40 hidden flex items-center justify-center">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-md mx-4 p-6">
+            <h2 id="modal-title" class="text-lg font-bold mb-4">הוספת מוצר</h2>
+            <form id="modal-form" class="space-y-3">
+                <input type="hidden" id="f-orig-sku" />
+                <div>
+                    <label class="text-sm text-gray-600 block mb-1">מק"ט (SKU) *</label>
+                    <input id="f-sku" type="text" required class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                </div>
+                <div>
+                    <label class="text-sm text-gray-600 block mb-1">תיאור *</label>
+                    <input id="f-desc" type="text" required class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                </div>
+                <div>
+                    <label class="text-sm text-gray-600 block mb-1">יחידת בסיס *</label>
+                    <input id="f-unit" type="text" required placeholder="pcs / kg / m" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                </div>
+                <div>
+                    <label class="text-sm text-gray-600 block mb-1">מק"ט חלופי</label>
+                    <input id="f-alt" type="text" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                </div>
+                <div class="flex gap-3 pt-2">
+                    <button type="submit" class="flex-1 bg-blue-600 text-white py-2 rounded-lg text-sm hover:bg-blue-700">שמור</button>
+                    <button type="button" onclick="closeModal()" class="flex-1 border py-2 rounded-lg text-sm hover:bg-gray-50">ביטול</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <main class="max-w-7xl mx-auto px-4 py-8">
+        <div class="flex items-center justify-between mb-6">
+            <h1 class="text-2xl font-bold text-gray-800">מוצרים / רכיבים</h1>
+            <button onclick="openModal()" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700">+ מוצר חדש</button>
+        </div>
+
+        <div class="bg-white mb-4 rounded-lg shadow-sm border px-3 py-2 flex items-center gap-2">
+            <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input id="search" type="text" placeholder="חיפוש מוצר..." class="flex-1 text-sm outline-none" oninput="renderTable()" />
+        </div>
+
+        <div class="bg-white rounded-xl shadow overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-gray-50 border-b">
+                    <tr>
+                        <th class="text-right px-4 py-3 text-gray-500 font-medium">מק"ט</th>
+                        <th class="text-right px-4 py-3 text-gray-500 font-medium">תיאור</th>
+                        <th class="text-right px-4 py-3 text-gray-500 font-medium">יחידה</th>
+                        <th class="text-right px-4 py-3 text-gray-500 font-medium">מק"ט חלופי</th>
+                        <th class="px-4 py-3"></th>
+                    </tr>
+                </thead>
+                <tbody id="table-body" class="divide-y divide-gray-100">
+                    <tr><td colspan="5" class="text-center py-8 text-gray-400">טוען...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </main>
+
+    <script>
+        let products = [];
+
+        async function load() {
+            try {
+                products = await api.get('/api/Components');
+                renderTable();
+            } catch (e) {
+                showToast('שגיאה בטעינת מוצרים: ' + e.message, true);
+            }
+        }
+
+        function renderTable() {
+            const q = document.getElementById('search').value.toLowerCase();
+            const filtered = products.filter(p =>
+                p.componentSKU.toLowerCase().includes(q) ||
+                p.description.toLowerCase().includes(q)
+            );
+            const tbody = document.getElementById('table-body');
+            if (filtered.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-gray-400">לא נמצאו מוצרים</td></tr>';
+                return;
+            }
+            tbody.innerHTML = filtered.map(p => `
+                <tr class="hover:bg-gray-50">
+                    <td class="px-4 py-3 font-mono font-medium text-blue-700">${p.componentSKU}</td>
+                    <td class="px-4 py-3">${p.description}</td>
+                    <td class="px-4 py-3 text-gray-500">${p.baseUnit}</td>
+                    <td class="px-4 py-3 text-gray-400">${p.alternativeSKU || '-'}</td>
+                    <td class="px-4 py-3 text-left">
+                        <button onclick="openModal('${p.componentSKU}')" class="text-blue-500 hover:underline text-xs ml-3">עריכה</button>
+                        <button onclick="deleteItem('${p.componentSKU}')" class="text-red-500 hover:underline text-xs">מחיקה</button>
+                    </td>
+                </tr>`).join('');
+        }
+
+        function openModal(sku) {
+            document.getElementById('modal').classList.remove('hidden');
+            document.getElementById('modal').classList.add('flex');
+            const p = sku ? products.find(x => x.componentSKU === sku) : null;
+            document.getElementById('modal-title').textContent = p ? 'עריכת מוצר' : 'הוספת מוצר';
+            document.getElementById('f-orig-sku').value = p?.componentSKU || '';
+            document.getElementById('f-sku').value = p?.componentSKU || '';
+            document.getElementById('f-sku').readOnly = !!p;
+            document.getElementById('f-desc').value = p?.description || '';
+            document.getElementById('f-unit').value = p?.baseUnit || '';
+            document.getElementById('f-alt').value = p?.alternativeSKU || '';
+        }
+
+        function closeModal() {
+            document.getElementById('modal').classList.add('hidden');
+            document.getElementById('modal').classList.remove('flex');
+        }
+
+        document.getElementById('modal-form').addEventListener('submit', async e => {
+            e.preventDefault();
+            const origSku = document.getElementById('f-orig-sku').value;
+            const body = {
+                componentSKU: document.getElementById('f-sku').value,
+                description: document.getElementById('f-desc').value,
+                baseUnit: document.getElementById('f-unit').value,
+                alternativeSKU: document.getElementById('f-alt').value || null,
+            };
+            try {
+                if (origSku) {
+                    await api.put(`/api/Components/${origSku}`, body);
+                    showToast('מוצר עודכן בהצלחה');
+                } else {
+                    await api.post('/api/Components', body);
+                    showToast('מוצר נוסף בהצלחה');
+                }
+                closeModal();
+                load();
+            } catch (e) {
+                showToast('שגיאה: ' + e.message, true);
+            }
+        });
+
+        async function deleteItem(sku) {
+            if (!confirm('האם למחוק מוצר זה?')) return;
+            try {
+                await api.delete(`/api/Components/${encodeURIComponent(sku)}`);
+                showToast('מוצר נמחק');
+                load();
+            } catch (e) {
+                showToast('שגיאה: ' + e.message, true);
+            }
+        }
+
+        load();
+    </script>
+</body>
+</html>

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Comvia - הצעות מחיר</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="config.js"></script>
+    <script src="app.js" defer></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <nav id="navbar" class="bg-white border-b shadow-sm"></nav>
+    <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 px-6 py-3 rounded-lg text-white z-50 opacity-0 transition-opacity"></div>
+
+    <!-- Detail Modal -->
+    <div id="modal" class="fixed inset-0 bg-black/50 z-40 hidden items-center justify-center overflow-y-auto">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-2xl mx-4 my-8 p-6">
+            <div class="flex items-center justify-between mb-4">
+                <h2 id="modal-title" class="text-lg font-bold">פרטי הצעה</h2>
+                <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
+            </div>
+            <div id="modal-content"></div>
+        </div>
+    </div>
+
+    <main class="max-w-7xl mx-auto px-4 py-8">
+        <div class="flex items-center justify-between mb-6">
+            <h1 class="text-2xl font-bold text-gray-800">הצעות מחיר</h1>
+            <a href="new-quote.html" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700">+ הצעה חדשה</a>
+        </div>
+
+        <!-- Filters -->
+        <div class="flex flex-wrap gap-3 mb-4">
+            <div class="bg-white rounded-lg shadow-sm border px-3 py-2 flex items-center gap-2 flex-1 min-w-48">
+                <svg class="w-4 h-4 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                <input id="search" type="text" placeholder="חיפוש הצעה..." class="flex-1 text-sm outline-none min-w-0" oninput="renderTable()" />
+            </div>
+            <select id="status-filter" onchange="renderTable()" class="bg-white border rounded-lg px-3 py-2 text-sm focus:outline-none">
+                <option value="">כל הסטטוסים</option>
+                <option value="Draft">טיוטה</option>
+                <option value="Sent">נשלחה</option>
+                <option value="Approved">אושרה</option>
+                <option value="Rejected">נדחתה</option>
+                <option value="Cancelled">בוטלה</option>
+            </select>
+        </div>
+
+        <div class="bg-white rounded-xl shadow overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-gray-50 border-b">
+                    <tr>
+                        <th class="text-right px-4 py-3 text-gray-500 font-medium">מס׳</th>
+                        <th class="text-right px-4 py-3 text-gray-500 font-medium">לקוח</th>
+                        <th class="text-right px-4 py-3 text-gray-500 font-medium">תאריך</th>
+                        <th class="text-right px-4 py-3 text-gray-500 font-medium">סטטוס</th>
+                        <th class="text-right px-4 py-3 text-gray-500 font-medium">עלות</th>
+                        <th class="text-right px-4 py-3 text-gray-500 font-medium">מחיר סופי</th>
+                        <th class="px-4 py-3"></th>
+                    </tr>
+                </thead>
+                <tbody id="table-body" class="divide-y divide-gray-100">
+                    <tr><td colspan="7" class="text-center py-8 text-gray-400">טוען...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </main>
+
+    <script>
+        let quotes = [];
+
+        async function load() {
+            try {
+                quotes = await api.get('/api/Quotes');
+                renderTable();
+            } catch (e) {
+                showToast('שגיאה בטעינת הצעות: ' + e.message, true);
+            }
+        }
+
+        function renderTable() {
+            const q = document.getElementById('search').value.toLowerCase();
+            const st = document.getElementById('status-filter').value;
+            const filtered = quotes.filter(x =>
+                (!st || x.status === st) &&
+                (!q || String(x.quoteID).includes(q) || (x.customer?.customerName || '').toLowerCase().includes(q))
+            );
+            const tbody = document.getElementById('table-body');
+            if (filtered.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center py-8 text-gray-400">לא נמצאו הצעות</td></tr>';
+                return;
+            }
+            tbody.innerHTML = filtered.map(x => `
+                <tr class="hover:bg-gray-50">
+                    <td class="px-4 py-3 font-mono text-blue-600">#${x.quoteID}</td>
+                    <td class="px-4 py-3 font-medium">${x.customer?.customerName || '-'}</td>
+                    <td class="px-4 py-3 text-gray-500">${formatDate(x.createdDate)}</td>
+                    <td class="px-4 py-3">${statusBadge(x.status)}</td>
+                    <td class="px-4 py-3 text-gray-600">${formatCurrency(x.totalProductCost)}</td>
+                    <td class="px-4 py-3 font-semibold">${formatCurrency(x.finalTotalPrice)}</td>
+                    <td class="px-4 py-3 text-left">
+                        <button onclick="viewQuote(${x.quoteID})" class="text-blue-500 hover:underline text-xs ml-2">פרטים</button>
+                        <button onclick="changeStatus(${x.quoteID}, '${x.status}')" class="text-purple-500 hover:underline text-xs ml-2">סטטוס</button>
+                        <button onclick="deleteQuote(${x.quoteID})" class="text-red-500 hover:underline text-xs">מחיקה</button>
+                    </td>
+                </tr>`).join('');
+        }
+
+        function viewQuote(id) {
+            const q = quotes.find(x => x.quoteID === id);
+            if (!q) return;
+            document.getElementById('modal-title').textContent = `הצעת מחיר #${q.quoteID}`;
+            document.getElementById('modal-content').innerHTML = `
+                <div class="grid grid-cols-2 gap-4 mb-4 text-sm">
+                    <div><span class="text-gray-500">לקוח:</span> <strong>${q.customer?.customerName || '-'}</strong></div>
+                    <div><span class="text-gray-500">תאריך:</span> <strong>${formatDate(q.createdDate)}</strong></div>
+                    <div><span class="text-gray-500">סטטוס:</span> ${statusBadge(q.status)}</div>
+                    <div><span class="text-gray-500">עלות:</span> <strong>${formatCurrency(q.totalProductCost)}</strong></div>
+                    <div><span class="text-gray-500">רווח:</span> <strong>${formatCurrency(q.totalProfit)}</strong></div>
+                    <div><span class="text-gray-500">מחיר סופי:</span> <strong class="text-green-600">${formatCurrency(q.finalTotalPrice)}</strong></div>
+                </div>
+                ${q.items?.length ? `
+                <h3 class="font-semibold mb-2 text-sm">פריטים</h3>
+                <div class="overflow-x-auto">
+                <table class="w-full text-xs border rounded-lg overflow-hidden">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="text-right px-3 py-2">מק"ט</th>
+                            <th class="text-right px-3 py-2">ספק</th>
+                            <th class="text-right px-3 py-2">כמות</th>
+                            <th class="text-right px-3 py-2">מחיר עלות</th>
+                            <th class="text-right px-3 py-2">מרג'</th>
+                            <th class="text-right px-3 py-2">מחיר ללקוח</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y">
+                        ${q.items.map(i => `
+                        <tr>
+                            <td class="px-3 py-2 font-mono">${i.componentSKU}</td>
+                            <td class="px-3 py-2">${i.supplier?.supplierName || '-'}</td>
+                            <td class="px-3 py-2">${i.quantity}</td>
+                            <td class="px-3 py-2">${formatCurrency(i.costPriceMoment)}</td>
+                            <td class="px-3 py-2">${i.profitMargin}%</td>
+                            <td class="px-3 py-2 font-semibold">${formatCurrency(i.finalPriceToClient)}</td>
+                        </tr>`).join('')}
+                    </tbody>
+                </table>
+                </div>` : '<p class="text-gray-400 text-sm">אין פריטים</p>'}`;
+            document.getElementById('modal').classList.remove('hidden');
+            document.getElementById('modal').classList.add('flex');
+        }
+
+        function closeModal() {
+            document.getElementById('modal').classList.add('hidden');
+            document.getElementById('modal').classList.remove('flex');
+        }
+
+        async function changeStatus(id, current) {
+            const statuses = ['Draft', 'Sent', 'Approved', 'Rejected', 'Cancelled'];
+            const labels = { Draft: 'טיוטה', Sent: 'נשלחה', Approved: 'אושרה', Rejected: 'נדחתה', Cancelled: 'בוטלה' };
+            const next = statuses.filter(s => s !== current);
+            const chosen = prompt(`סטטוס נוכחי: ${labels[current]}\nבחר סטטוס חדש:\n${next.map((s, i) => `${i + 1}. ${labels[s]}`).join('\n')}`);
+            if (!chosen) return;
+            const idx = parseInt(chosen) - 1;
+            if (idx < 0 || idx >= next.length) return showToast('בחירה לא תקינה', true);
+            try {
+                await api.patch(`/api/Quotes/${id}/status`, next[idx]);
+                showToast('סטטוס עודכן');
+                load();
+            } catch (e) {
+                showToast('שגיאה: ' + e.message, true);
+            }
+        }
+
+        async function deleteQuote(id) {
+            if (!confirm(`האם למחוק הצעה #${id}?`)) return;
+            try {
+                await api.delete(`/api/Quotes/${id}`);
+                showToast('הצעה נמחקה');
+                load();
+            } catch (e) {
+                showToast('שגיאה: ' + e.message, true);
+            }
+        }
+
+        load();
+    </script>
+</body>
+</html>
