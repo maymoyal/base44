@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Comvia - לוח בקרה</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="config.js"></script>
+    <script src="app.js" defer></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <nav id="navbar" class="bg-white border-b shadow-sm"></nav>
+    <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 px-6 py-3 rounded-lg text-white z-50 opacity-0 transition-opacity"></div>
+
+    <main class="max-w-7xl mx-auto px-4 py-8">
+        <h1 class="text-2xl font-bold text-gray-800 mb-6">לוח בקרה</h1>
+
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+            <div class="bg-white rounded-xl shadow p-5">
+                <p class="text-sm text-gray-500">הצעות פתוחות</p>
+                <p id="kpi-open" class="text-3xl font-bold text-blue-600 mt-1">-</p>
+            </div>
+            <div class="bg-white rounded-xl shadow p-5">
+                <p class="text-sm text-gray-500">הצעות שאושרו</p>
+                <p id="kpi-approved" class="text-3xl font-bold text-green-600 mt-1">-</p>
+            </div>
+            <div class="bg-white rounded-xl shadow p-5">
+                <p class="text-sm text-gray-500">לקוחות פעילים</p>
+                <p id="kpi-customers" class="text-3xl font-bold text-purple-600 mt-1">-</p>
+            </div>
+            <div class="bg-white rounded-xl shadow p-5">
+                <p class="text-sm text-gray-500">הכנסה מאושרת</p>
+                <p id="kpi-revenue" class="text-3xl font-bold text-orange-600 mt-1">-</p>
+            </div>
+        </div>
+
+        <!-- Recent Quotes -->
+        <div class="bg-white rounded-xl shadow">
+            <div class="flex items-center justify-between p-5 border-b">
+                <h2 class="font-semibold text-gray-700">הצעות מחיר אחרונות</h2>
+                <a href="new-quote.html" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700">+ הצעה חדשה</a>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="text-right px-4 py-3 text-gray-500 font-medium">מס׳ הצעה</th>
+                            <th class="text-right px-4 py-3 text-gray-500 font-medium">לקוח</th>
+                            <th class="text-right px-4 py-3 text-gray-500 font-medium">תאריך</th>
+                            <th class="text-right px-4 py-3 text-gray-500 font-medium">סטטוס</th>
+                            <th class="text-right px-4 py-3 text-gray-500 font-medium">סכום</th>
+                        </tr>
+                    </thead>
+                    <tbody id="quotes-table" class="divide-y divide-gray-100">
+                        <tr><td colspan="5" class="text-center py-8 text-gray-400">טוען...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        async function loadDashboard() {
+            try {
+                const [quotes, customers] = await Promise.all([
+                    api.get('/api/Quotes'),
+                    api.get('/api/Customers'),
+                ]);
+
+                const open = quotes.filter(q => q.status === 'Draft' || q.status === 'Sent').length;
+                const approved = quotes.filter(q => q.status === 'Approved').length;
+                const revenue = quotes.filter(q => q.status === 'Approved')
+                    .reduce((s, q) => s + (q.finalTotalPrice || 0), 0);
+
+                document.getElementById('kpi-open').textContent = open;
+                document.getElementById('kpi-approved').textContent = approved;
+                document.getElementById('kpi-customers').textContent = customers.length;
+                document.getElementById('kpi-revenue').textContent = formatCurrency(revenue);
+
+                const recent = quotes.slice(-10).reverse();
+                const tbody = document.getElementById('quotes-table');
+                if (recent.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-gray-400">אין הצעות עדיין</td></tr>';
+                } else {
+                    tbody.innerHTML = recent.map(q => `
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-4 py-3 font-mono text-blue-600">#${q.quoteID}</td>
+                            <td class="px-4 py-3">${q.customer?.customerName || '-'}</td>
+                            <td class="px-4 py-3 text-gray-500">${formatDate(q.createdDate)}</td>
+                            <td class="px-4 py-3">${statusBadge(q.status)}</td>
+                            <td class="px-4 py-3 font-medium">${formatCurrency(q.finalTotalPrice)}</td>
+                        </tr>`).join('');
+                }
+            } catch (e) {
+                showToast('שגיאה בטעינת הנתונים: ' + e.message, true);
+            }
+        }
+        loadDashboard();
+    </script>
+</body>
+</html>

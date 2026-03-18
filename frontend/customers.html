@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Comvia - לקוחות</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="config.js"></script>
+    <script src="app.js" defer></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <nav id="navbar" class="bg-white border-b shadow-sm"></nav>
+    <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 px-6 py-3 rounded-lg text-white z-50 opacity-0 transition-opacity"></div>
+
+    <!-- Modal -->
+    <div id="modal" class="fixed inset-0 bg-black/50 z-40 hidden flex items-center justify-center">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-md mx-4 p-6">
+            <h2 id="modal-title" class="text-lg font-bold mb-4">הוספת לקוח</h2>
+            <form id="modal-form" class="space-y-3">
+                <input type="hidden" id="f-id" />
+                <div>
+                    <label class="text-sm text-gray-600 block mb-1">שם לקוח *</label>
+                    <input id="f-name" type="text" required class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                </div>
+                <div>
+                    <label class="text-sm text-gray-600 block mb-1">אימייל *</label>
+                    <input id="f-email" type="email" required class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                </div>
+                <div>
+                    <label class="text-sm text-gray-600 block mb-1">טלפון *</label>
+                    <input id="f-phone" type="text" required class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                </div>
+                <div>
+                    <label class="text-sm text-gray-600 block mb-1">כתובת</label>
+                    <input id="f-address" type="text" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                </div>
+                <div class="flex gap-3 pt-2">
+                    <button type="submit" class="flex-1 bg-blue-600 text-white py-2 rounded-lg text-sm hover:bg-blue-700">שמור</button>
+                    <button type="button" onclick="closeModal()" class="flex-1 border py-2 rounded-lg text-sm hover:bg-gray-50">ביטול</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <main class="max-w-7xl mx-auto px-4 py-8">
+        <div class="flex items-center justify-between mb-6">
+            <h1 class="text-2xl font-bold text-gray-800">לקוחות</h1>
+            <button onclick="openModal()" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700">+ לקוח חדש</button>
+        </div>
+
+        <div class="bg-white mb-4 rounded-lg shadow-sm border px-3 py-2 flex items-center gap-2">
+            <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input id="search" type="text" placeholder="חיפוש לקוח..." class="flex-1 text-sm outline-none" oninput="renderTable()" />
+        </div>
+
+        <div class="bg-white rounded-xl shadow overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-gray-50 border-b">
+                    <tr>
+                        <th class="text-right px-4 py-3 text-gray-500 font-medium">שם</th>
+                        <th class="text-right px-4 py-3 text-gray-500 font-medium">אימייל</th>
+                        <th class="text-right px-4 py-3 text-gray-500 font-medium">טלפון</th>
+                        <th class="text-right px-4 py-3 text-gray-500 font-medium">כתובת</th>
+                        <th class="px-4 py-3"></th>
+                    </tr>
+                </thead>
+                <tbody id="table-body" class="divide-y divide-gray-100">
+                    <tr><td colspan="5" class="text-center py-8 text-gray-400">טוען...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </main>
+
+    <script>
+        let customers = [];
+
+        async function load() {
+            try {
+                customers = await api.get('/api/Customers');
+                renderTable();
+            } catch (e) {
+                showToast('שגיאה בטעינת לקוחות: ' + e.message, true);
+            }
+        }
+
+        function renderTable() {
+            const q = document.getElementById('search').value.toLowerCase();
+            const filtered = customers.filter(c =>
+                c.customerName.toLowerCase().includes(q) ||
+                c.email.toLowerCase().includes(q) ||
+                c.phone.includes(q)
+            );
+            const tbody = document.getElementById('table-body');
+            if (filtered.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-gray-400">לא נמצאו לקוחות</td></tr>';
+                return;
+            }
+            tbody.innerHTML = filtered.map(c => `
+                <tr class="hover:bg-gray-50">
+                    <td class="px-4 py-3 font-medium">${c.customerName}</td>
+                    <td class="px-4 py-3 text-gray-500">${c.email}</td>
+                    <td class="px-4 py-3 text-gray-500">${c.phone}</td>
+                    <td class="px-4 py-3 text-gray-500">${c.address || '-'}</td>
+                    <td class="px-4 py-3 text-left">
+                        <button onclick="openModal(${c.customerID})" class="text-blue-500 hover:underline text-xs ml-3">עריכה</button>
+                        <button onclick="deleteItem(${c.customerID})" class="text-red-500 hover:underline text-xs">מחיקה</button>
+                    </td>
+                </tr>`).join('');
+        }
+
+        function openModal(id) {
+            document.getElementById('modal').classList.remove('hidden');
+            document.getElementById('modal').classList.add('flex');
+            const c = id ? customers.find(x => x.customerID === id) : null;
+            document.getElementById('modal-title').textContent = c ? 'עריכת לקוח' : 'הוספת לקוח';
+            document.getElementById('f-id').value = c?.customerID || '';
+            document.getElementById('f-name').value = c?.customerName || '';
+            document.getElementById('f-email').value = c?.email || '';
+            document.getElementById('f-phone').value = c?.phone || '';
+            document.getElementById('f-address').value = c?.address || '';
+        }
+
+        function closeModal() {
+            document.getElementById('modal').classList.add('hidden');
+            document.getElementById('modal').classList.remove('flex');
+        }
+
+        document.getElementById('modal-form').addEventListener('submit', async e => {
+            e.preventDefault();
+            const id = document.getElementById('f-id').value;
+            const body = {
+                customerName: document.getElementById('f-name').value,
+                email: document.getElementById('f-email').value,
+                phone: document.getElementById('f-phone').value,
+                address: document.getElementById('f-address').value || null,
+            };
+            try {
+                if (id) {
+                    await api.put(`/api/Customers/${id}`, body);
+                    showToast('לקוח עודכן בהצלחה');
+                } else {
+                    await api.post('/api/Customers', body);
+                    showToast('לקוח נוסף בהצלחה');
+                }
+                closeModal();
+                load();
+            } catch (e) {
+                showToast('שגיאה: ' + e.message, true);
+            }
+        });
+
+        async function deleteItem(id) {
+            if (!confirm('האם למחוק לקוח זה?')) return;
+            try {
+                await api.delete(`/api/Customers/${id}`);
+                showToast('לקוח נמחק');
+                load();
+            } catch (e) {
+                showToast('שגיאה: ' + e.message, true);
+            }
+        }
+
+        load();
+    </script>
+</body>
+</html>

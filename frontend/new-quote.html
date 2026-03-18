@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Comvia - הצעת מחיר חדשה</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="config.js"></script>
+    <script src="app.js" defer></script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <nav id="navbar" class="bg-white border-b shadow-sm"></nav>
+    <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 px-6 py-3 rounded-lg text-white z-50 opacity-0 transition-opacity"></div>
+
+    <main class="max-w-3xl mx-auto px-4 py-8">
+        <h1 class="text-2xl font-bold text-gray-800 mb-6">הצעת מחיר חדשה</h1>
+
+        <!-- Step Indicator -->
+        <div class="flex items-center gap-0 mb-8">
+            <div class="step-dot flex items-center justify-center w-8 h-8 rounded-full text-sm font-bold bg-blue-600 text-white" id="dot-1">1</div>
+            <div class="flex-1 h-1 bg-gray-200" id="line-1-2"><div class="h-full bg-blue-600 transition-all" id="line-fill-1-2" style="width:0%"></div></div>
+            <div class="step-dot flex items-center justify-center w-8 h-8 rounded-full text-sm font-bold bg-gray-200 text-gray-500" id="dot-2">2</div>
+            <div class="flex-1 h-1 bg-gray-200" id="line-2-3"><div class="h-full bg-blue-600 transition-all" id="line-fill-2-3" style="width:0%"></div></div>
+            <div class="step-dot flex items-center justify-center w-8 h-8 rounded-full text-sm font-bold bg-gray-200 text-gray-500" id="dot-3">3</div>
+        </div>
+        <div class="flex justify-between text-xs text-gray-500 -mt-6 mb-8 px-1">
+            <span>פרטים ופריטים</span>
+            <span>ספקים ומחירים</span>
+            <span>סיכום ושמירה</span>
+        </div>
+
+        <!-- Step 1: Customer + Items -->
+        <div id="step-1" class="bg-white rounded-xl shadow p-6 space-y-4">
+            <h2 class="font-semibold text-gray-700 mb-2">שלב 1 - לקוח ופריטים</h2>
+
+            <div>
+                <label class="text-sm text-gray-600 block mb-1">לקוח *</label>
+                <select id="customer-select" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
+                    <option value="">-- בחר לקוח --</option>
+                </select>
+            </div>
+
+            <div>
+                <div class="flex items-center justify-between mb-2">
+                    <label class="text-sm text-gray-600">פריטים</label>
+                    <button onclick="addItemRow()" class="text-sm text-blue-600 hover:underline">+ הוסף פריט</button>
+                </div>
+                <div id="items-container" class="space-y-2"></div>
+            </div>
+
+            <button onclick="goStep2()" class="w-full bg-blue-600 text-white py-2.5 rounded-lg hover:bg-blue-700 mt-4">הבא &larr;</button>
+        </div>
+
+        <!-- Step 2: Supplier + Pricing -->
+        <div id="step-2" class="bg-white rounded-xl shadow p-6 hidden">
+            <h2 class="font-semibold text-gray-700 mb-4">שלב 2 - ספקים ומחירים</h2>
+            <div id="pricing-container" class="space-y-4"></div>
+            <div class="flex gap-3 mt-6">
+                <button onclick="goStep1()" class="flex-1 border py-2.5 rounded-lg text-sm hover:bg-gray-50">&rarr; חזרה</button>
+                <button onclick="goStep3()" class="flex-1 bg-blue-600 text-white py-2.5 rounded-lg hover:bg-blue-700">הבא &larr;</button>
+            </div>
+        </div>
+
+        <!-- Step 3: Summary + Save -->
+        <div id="step-3" class="bg-white rounded-xl shadow p-6 hidden">
+            <h2 class="font-semibold text-gray-700 mb-4">שלב 3 - סיכום</h2>
+            <div id="summary-content"></div>
+            <div class="flex gap-3 mt-6">
+                <button onclick="goStep2()" class="flex-1 border py-2.5 rounded-lg text-sm hover:bg-gray-50">&rarr; חזרה</button>
+                <button onclick="saveQuote()" id="save-btn" class="flex-1 bg-green-600 text-white py-2.5 rounded-lg hover:bg-green-700">שמור הצעה</button>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let customers = [], products = [], suppliers = [];
+        let quoteItems = [];  // { sku, qty, supplierID, costPrice, margin }
+        let currentStep = 1;
+
+        async function init() {
+            try {
+                [customers, products, suppliers] = await Promise.all([
+                    api.get('/api/Customers'),
+                    api.get('/api/Components'),
+                    api.get('/api/Suppliers'),
+                ]);
+                // Populate customer dropdown
+                const sel = document.getElementById('customer-select');
+                customers.forEach(c => {
+                    const opt = document.createElement('option');
+                    opt.value = c.customerID;
+                    opt.textContent = c.customerName;
+                    sel.appendChild(opt);
+                });
+                addItemRow();
+            } catch (e) {
+                showToast('שגיאה בטעינת נתונים: ' + e.message, true);
+            }
+        }
+
+        function addItemRow() {
+            const container = document.getElementById('items-container');
+            const idx = container.children.length;
+            const skuOptions = products.map(p => `<option value="${p.componentSKU}">${p.componentSKU} - ${p.description}</option>`).join('');
+            const div = document.createElement('div');
+            div.className = 'flex gap-2 items-center';
+            div.innerHTML = `
+                <select class="item-sku flex-1 border rounded-lg px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
+                    <option value="">-- בחר מוצר --</option>
+                    ${skuOptions}
+                </select>
+                <input type="number" class="item-qty w-24 border rounded-lg px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" placeholder="כמות" min="1" value="1" />
+                <button onclick="this.parentElement.remove()" class="text-red-400 hover:text-red-600 text-lg leading-none px-1">&times;</button>`;
+            container.appendChild(div);
+        }
+
+        function getItemRows() {
+            return Array.from(document.getElementById('items-container').children).map(row => ({
+                sku: row.querySelector('.item-sku').value,
+                qty: parseInt(row.querySelector('.item-qty').value) || 1,
+            }));
+        }
+
+        function goStep1() {
+            setStep(1);
+        }
+
+        function goStep2() {
+            const customerId = document.getElementById('customer-select').value;
+            if (!customerId) return showToast('נא לבחור לקוח', true);
+            const rows = getItemRows();
+            if (rows.length === 0 || rows.some(r => !r.sku)) return showToast('נא להוסיף לפחות פריט אחד עם מק"ט', true);
+
+            // Build pricing UI
+            const supplierOptions = suppliers.map(s => `<option value="${s.supplierID}">${s.supplierName}</option>`).join('');
+            const container = document.getElementById('pricing-container');
+            container.innerHTML = rows.map((row, i) => {
+                const prod = products.find(p => p.componentSKU === row.sku);
+                return `
+                <div class="border rounded-xl p-4 space-y-3" data-idx="${i}">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="font-mono font-medium text-blue-700">${row.sku}</p>
+                            <p class="text-xs text-gray-500">${prod?.description || ''}</p>
+                        </div>
+                        <span class="bg-gray-100 text-gray-600 px-2 py-1 rounded text-xs">כמות: ${row.qty}</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="text-xs text-gray-500 block mb-1">ספק *</label>
+                            <select class="item-supplier w-full border rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" onchange="calcFinal(${i})">
+                                <option value="">-- בחר ספק --</option>
+                                ${supplierOptions}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-xs text-gray-500 block mb-1">תצורת אספקה</label>
+                            <input type="text" class="item-config w-full border rounded-lg px-2 py-1.5 text-sm" placeholder="Reel / Cut Tape..." />
+                        </div>
+                        <div>
+                            <label class="text-xs text-gray-500 block mb-1">מחיר עלות ₪ *</label>
+                            <input type="number" step="0.01" class="item-cost w-full border rounded-lg px-2 py-1.5 text-sm" placeholder="0.00" oninput="calcFinal(${i})" />
+                        </div>
+                        <div>
+                            <label class="text-xs text-gray-500 block mb-1">מרג'ין %</label>
+                            <input type="number" step="0.1" class="item-margin w-full border rounded-lg px-2 py-1.5 text-sm" value="20" oninput="calcFinal(${i})" />
+                        </div>
+                    </div>
+                    <div class="bg-blue-50 rounded-lg px-3 py-2 text-sm flex justify-between">
+                        <span class="text-gray-600">מחיר ללקוח:</span>
+                        <span class="font-semibold text-blue-700 item-final">₪0.00</span>
+                    </div>
+                </div>`;
+            }).join('');
+
+            setStep(2);
+        }
+
+        function calcFinal(idx) {
+            const card = document.querySelector(`[data-idx="${idx}"]`);
+            const rows = getItemRows();
+            const qty = rows[idx]?.qty || 1;
+            const cost = parseFloat(card.querySelector('.item-cost').value) || 0;
+            const margin = parseFloat(card.querySelector('.item-margin').value) || 0;
+            const finalPerUnit = cost * (1 + margin / 100);
+            card.querySelector('.item-final').textContent = formatCurrency(finalPerUnit * qty);
+        }
+
+        function goStep3() {
+            const cards = document.querySelectorAll('#pricing-container [data-idx]');
+            const rows = getItemRows();
+            let valid = true;
+            quoteItems = [];
+
+            cards.forEach((card, i) => {
+                const supplierID = card.querySelector('.item-supplier').value;
+                const cost = parseFloat(card.querySelector('.item-cost').value);
+                const margin = parseFloat(card.querySelector('.item-margin').value) || 0;
+                if (!supplierID || isNaN(cost)) { valid = false; return; }
+                const finalPerUnit = cost * (1 + margin / 100);
+                quoteItems.push({
+                    componentSKU: rows[i].sku,
+                    supplierID: parseInt(supplierID),
+                    supplyConfig: card.querySelector('.item-config').value || '',
+                    quantity: rows[i].qty,
+                    costPriceMoment: cost,
+                    profitMargin: margin,
+                    finalPriceToClient: finalPerUnit * rows[i].qty,
+                });
+            });
+
+            if (!valid) return showToast('נא למלא ספק ומחיר עלות לכל הפריטים', true);
+
+            const totalCost = quoteItems.reduce((s, i) => s + i.costPriceMoment * i.quantity, 0);
+            const totalFinal = quoteItems.reduce((s, i) => s + i.finalPriceToClient, 0);
+            const totalProfit = totalFinal - totalCost;
+            const customerId = document.getElementById('customer-select').value;
+            const customer = customers.find(c => c.customerID == customerId);
+
+            document.getElementById('summary-content').innerHTML = `
+                <div class="mb-4 p-4 bg-gray-50 rounded-lg text-sm">
+                    <p class="mb-1"><span class="text-gray-500">לקוח:</span> <strong>${customer?.customerName}</strong></p>
+                    <p class="mb-1"><span class="text-gray-500">מספר פריטים:</span> <strong>${quoteItems.length}</strong></p>
+                    <p class="mb-1"><span class="text-gray-500">עלות כוללת:</span> <strong>${formatCurrency(totalCost)}</strong></p>
+                    <p class="mb-1"><span class="text-gray-500">רווח:</span> <strong class="text-green-600">${formatCurrency(totalProfit)}</strong></p>
+                    <p><span class="text-gray-500">מחיר ללקוח:</span> <strong class="text-blue-700 text-lg">${formatCurrency(totalFinal)}</strong></p>
+                </div>
+                <table class="w-full text-xs border rounded-lg overflow-hidden">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="text-right px-3 py-2">מק"ט</th>
+                            <th class="text-right px-3 py-2">כמות</th>
+                            <th class="text-right px-3 py-2">עלות</th>
+                            <th class="text-right px-3 py-2">מרג'</th>
+                            <th class="text-right px-3 py-2">סה"כ</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y">
+                        ${quoteItems.map(i => `
+                        <tr>
+                            <td class="px-3 py-2 font-mono">${i.componentSKU}</td>
+                            <td class="px-3 py-2">${i.quantity}</td>
+                            <td class="px-3 py-2">${formatCurrency(i.costPriceMoment)}</td>
+                            <td class="px-3 py-2">${i.profitMargin}%</td>
+                            <td class="px-3 py-2 font-semibold">${formatCurrency(i.finalPriceToClient)}</td>
+                        </tr>`).join('')}
+                    </tbody>
+                </table>`;
+
+            setStep(3);
+        }
+
+        async function saveQuote() {
+            const btn = document.getElementById('save-btn');
+            btn.disabled = true;
+            btn.textContent = 'שומר...';
+
+            const rows = getItemRows();
+            const totalCost = quoteItems.reduce((s, i) => s + i.costPriceMoment * i.quantity, 0);
+            const totalFinal = quoteItems.reduce((s, i) => s + i.finalPriceToClient, 0);
+            const totalProfit = totalFinal - totalCost;
+
+            const body = {
+                customerID: parseInt(document.getElementById('customer-select').value),
+                componentSKU: quoteItems[0]?.componentSKU || '',
+                status: 'Draft',
+                totalProductCost: totalCost,
+                totalProfit: totalProfit,
+                finalTotalPrice: totalFinal,
+                items: quoteItems,
+            };
+
+            try {
+                const saved = await api.post('/api/Quotes', body);
+                showToast(`הצעה #${saved.quoteID} נשמרה בהצלחה!`);
+                setTimeout(() => window.location.href = 'quotes.html', 1500);
+            } catch (e) {
+                showToast('שגיאה בשמירת הצעה: ' + e.message, true);
+                btn.disabled = false;
+                btn.textContent = 'שמור הצעה';
+            }
+        }
+
+        function setStep(n) {
+            currentStep = n;
+            [1, 2, 3].forEach(i => {
+                document.getElementById(`step-${i}`).classList.toggle('hidden', i !== n);
+                const dot = document.getElementById(`dot-${i}`);
+                if (i < n) {
+                    dot.className = 'step-dot flex items-center justify-center w-8 h-8 rounded-full text-sm font-bold bg-green-500 text-white';
+                } else if (i === n) {
+                    dot.className = 'step-dot flex items-center justify-center w-8 h-8 rounded-full text-sm font-bold bg-blue-600 text-white';
+                } else {
+                    dot.className = 'step-dot flex items-center justify-center w-8 h-8 rounded-full text-sm font-bold bg-gray-200 text-gray-500';
+                }
+            });
+            document.getElementById('line-fill-1-2').style.width = n > 1 ? '100%' : '0%';
+            document.getElementById('line-fill-2-3').style.width = n > 2 ? '100%' : '0%';
+        }
+
+        init();
+    </script>
+</body>
+</html>
